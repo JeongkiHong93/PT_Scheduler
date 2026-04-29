@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PT 스케쥴러">
+<title>PT 스케쥴러</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-database-compat.js"></script>
+<style>
+:root{--bg:#f5f4f0;--surface:#fff;--surface2:#f0efe9;--accent:#1a1a1a;--accent2:#3d6aff;--text:#1a1a1a;--text2:#666660;--text3:#999993;--border:rgba(0,0,0,.1);--border2:rgba(0,0,0,.18);--radius:12px;--radius-sm:8px}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Noto Sans KR',sans-serif}
+#app{max-width:480px;margin:0 auto;min-height:100vh;background:var(--bg)}
+.login-screen{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:2rem;gap:20px}
+.login-logo{font-family:Barlow,sans-serif;font-size:32px;font-weight:700;letter-spacing:-.5px}
+.login-logo span{color:var(--accent2)}
+.login-desc{font-size:14px;color:var(--text3);text-align:center}
+.login-row{display:flex;gap:8px;width:100%;max-width:280px}
+.login-pw{flex:1;padding:12px 14px;border:1.5px solid var(--border2);border-radius:var(--radius-sm);font-size:15px;font-family:'Noto Sans KR',sans-serif;outline:none;background:var(--surface)}
+.login-pw:focus{border-color:var(--accent2)}
+.login-btn{padding:12px 20px;background:var(--accent);color:#fff;border:none;border-radius:var(--radius-sm);font-size:14px;font-weight:600;font-family:'Noto Sans KR',sans-serif;cursor:pointer}
+.login-error{font-size:13px;color:#e24b4a;background:#fff0f0;border:1px solid #ffd0d0;border-radius:var(--radius-sm);padding:10px 14px;text-align:center;max-width:280px}
+.header{background:var(--accent);color:#fff;padding:16px 20px 0;position:sticky;top:0;z-index:50}
+.header-title{font-family:'Barlow',sans-serif;font-size:22px;font-weight:700;letter-spacing:-.5px;margin-bottom:4px;display:flex;align-items:center;justify-content:space-between}
+.header-title-text span{color:var(--accent2)}
+.header-right{display:flex;align-items:center;gap:10px}
+.sync-dot{width:8px;height:8px;border-radius:50%;background:#4caf50;flex-shrink:0;transition:background .3s}
+.sync-dot.syncing{background:#ff9800;animation:pulse .8s infinite}
+.sync-dot.error{background:#e24b4a}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.logout-btn{background:rgba(255,255,255,.15);border:none;color:rgba(255,255,255,.8);font-size:11px;padding:4px 8px;border-radius:6px;cursor:pointer;font-family:'Noto Sans KR',sans-serif}
+.week-nav{display:flex;align-items:center;justify-content:space-between}
+.week-label{font-size:13px;font-weight:500;opacity:.85}
+.nav-btn{background:rgba(255,255,255,.12);border:none;color:#fff;width:30px;height:30px;border-radius:8px;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center}
+.tabs{display:flex;gap:6px;padding:12px 0 0}
+.tab-btn{flex:1;padding:8px 0;font-size:12px;font-weight:500;font-family:'Noto Sans KR',sans-serif;border-radius:var(--radius-sm) var(--radius-sm) 0 0;cursor:pointer;border:1.5px solid transparent;border-bottom:none;transition:all .15s}
+.tab-btn.active{background:var(--bg);color:var(--accent);border-color:rgba(255,255,255,.25)}
+.tab-btn:not(.active){background:transparent;color:rgba(255,255,255,.5)}
+.day-tabs{display:flex;gap:6px;padding:12px 16px;overflow-x:auto;scrollbar-width:none}
+.day-tabs::-webkit-scrollbar{display:none}
+.day-btn{flex-shrink:0;min-width:46px;padding:7px 8px;text-align:center;border-radius:var(--radius-sm);cursor:pointer;border:1.5px solid var(--border);background:var(--surface);transition:all .15s}
+.day-btn.selected{background:var(--accent);border-color:var(--accent);color:#fff}
+.day-btn.today:not(.selected){border-color:var(--accent2);color:var(--accent2)}
+.day-btn .day-name{font-size:12px;font-weight:600}
+.day-btn .day-date{font-size:11px;opacity:.7;margin-top:1px}
+.slots-wrap{padding:0 16px 80px}
+.slot-row{border-bottom:1px solid var(--border)}
+.slot-empty-row{display:flex;align-items:center;min-height:44px;cursor:pointer;transition:background .12s}
+.slot-empty-row:hover{background:#fafafa}
+.slot-empty-row:hover .slot-empty-hint{opacity:.7}
+.slot-time{width:52px;flex-shrink:0;font-size:11px;color:var(--text3);font-weight:500;line-height:1.4;padding:10px 0}
+.slot-empty-hint{flex:1;font-size:12px;color:var(--text3);opacity:0;transition:opacity .15s;padding:10px 0}
+.slot-filled-row{display:flex;align-items:center;padding:8px 0;gap:8px;min-height:48px}
+.slot-chip{display:inline-flex;align-items:center;gap:5px;flex-shrink:0;background:var(--surface);border:1px solid var(--border2);border-radius:20px;padding:4px 8px 4px 11px}
+.chip-name{font-size:13px;font-weight:600;color:var(--text)}
+.chip-badge{font-size:11px;padding:1px 6px;background:#e8edff;color:var(--accent2);border-radius:10px;font-weight:600}
+.chip-rm{background:none;border:none;cursor:pointer;color:var(--text3);font-size:15px;line-height:1;padding:0 2px;display:flex;align-items:center}
+.chip-rm:hover{color:#e24b4a}
+.memo-input{flex:1;min-width:0;border:none;border-bottom:1.5px solid var(--border);background:transparent;outline:none;font-size:12px;color:var(--text2);font-family:'Noto Sans KR',sans-serif;padding:4px 2px}
+.memo-input::placeholder{color:var(--text3)}
+.memo-input:focus{border-bottom-color:var(--accent2)}
+.picker{margin:0 0 8px;background:var(--surface2);border-radius:var(--radius-sm);border:1px solid var(--border);padding:10px;display:flex;flex-wrap:wrap;gap:6px}
+.picker-search{width:100%;padding:8px 12px;border:1.5px solid var(--border2);border-radius:var(--radius-sm);font-size:14px;font-family:'Noto Sans KR',sans-serif;background:var(--surface);color:var(--text);outline:none}
+.picker-search:focus{border-color:var(--accent2)}
+.pick-btn{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:6px 14px;background:var(--surface);border:1px solid var(--border2);border-radius:20px;cursor:pointer;font-family:'Noto Sans KR',sans-serif}
+.empty-msg{font-size:12px;color:var(--text3);padding:4px 8px}
+.week-view-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:80px}
+.wg-hint{font-size:11px;color:var(--text3);padding:8px 16px 4px;text-align:center}
+.week-grid{border-collapse:collapse;table-layout:fixed}
+.week-grid th,.week-grid td{border:1px solid var(--border);vertical-align:top}
+.wg-corner{width:40px;background:var(--bg);position:sticky;left:0;z-index:3}
+.wg-day-head{width:64px;text-align:center;padding:7px 2px;background:var(--surface);border-bottom:2px solid var(--border2)}
+.wg-day-head.today{color:var(--accent2);background:#f0f4ff}
+.wg-dname{font-size:12px;font-weight:700}
+.wg-ddate{font-size:11px;opacity:.65;margin-top:1px}
+.wg-time-cell{width:40px;padding:4px 2px;text-align:center;font-size:10px;color:var(--text3);font-weight:500;line-height:1.35;background:var(--bg);position:sticky;left:0;z-index:2;border-right:2px solid var(--border2)}
+.wg-slot{width:64px;padding:3px;min-height:46px;cursor:pointer;background:var(--surface)}
+.wg-slot:hover{background:#f0f4ff}
+.wg-slot.has-entry{background:#f6f8ff}
+.wg-name{display:block;font-size:10px;font-weight:600;color:var(--accent2);background:#e8edff;border-radius:3px;padding:2px 4px;margin:1px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.4}
+.wg-name .sn{font-weight:400;opacity:.7}
+.wg-memo{display:block;font-size:9px;color:var(--text3);padding:1px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.members-wrap{padding:12px 16px 80px}
+.add-form{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px;margin-bottom:16px}
+.add-form-title{font-size:13px;font-weight:600;color:var(--text2);margin-bottom:10px}
+.form-row{display:flex;gap:8px;align-items:flex-end}
+.field{flex:1;display:flex;flex-direction:column;gap:4px}
+.field label{font-size:11px;color:var(--text3);font-weight:500}
+.field input[type=text]{width:100%;padding:9px 12px;border:1.5px solid var(--border2);border-radius:var(--radius-sm);font-size:14px;font-family:'Noto Sans KR',sans-serif;background:var(--surface);color:var(--text);outline:none}
+.field input[type=text]:focus{border-color:var(--accent2)}
+.field-narrow{width:96px;flex-shrink:0;display:flex;flex-direction:column;gap:4px}
+.field-narrow label{font-size:11px;color:var(--text3);font-weight:500}
+.stepper{display:flex;align-items:center;border:1.5px solid var(--border2);border-radius:var(--radius-sm);overflow:hidden;background:var(--surface)}
+.stepper button{width:30px;height:37px;background:none;border:none;cursor:pointer;font-size:14px;color:var(--text2);flex-shrink:0;display:flex;align-items:center;justify-content:center;padding:0}
+.stepper span{flex:1;text-align:center;font-size:13px;font-weight:600;color:var(--text);min-width:22px}
+.add-confirm-btn{height:37px;padding:0 16px;background:var(--accent);color:#fff;border:none;border-radius:var(--radius-sm);font-size:13px;font-weight:600;font-family:'Noto Sans KR',sans-serif;cursor:pointer;white-space:nowrap;align-self:flex-end}
+.member-list{display:flex;flex-direction:column;gap:8px}
+.member-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+.member-card-main{display:flex;align-items:center;justify-content:space-between;padding:12px 14px}
+.m-name{font-weight:600;font-size:14px}
+.m-sub{font-size:12px;color:var(--text2);margin-top:2px}
+.m-actions{display:flex;align-items:center;gap:8px}
+.m-badge-btn{font-size:12px;padding:4px 10px;background:#e8edff;color:var(--accent2);border-radius:20px;font-weight:600;border:1.5px solid transparent;cursor:pointer;font-family:'Noto Sans KR',sans-serif}
+.m-rm-btn{background:none;border:none;cursor:pointer;color:var(--text3);font-size:18px;line-height:1;padding:2px 4px}
+.m-edit-panel{border-top:1px solid var(--border);padding:12px 14px;background:var(--surface2)}
+.m-edit-label{font-size:11px;color:var(--text3);margin-bottom:8px}
+.m-edit-row{display:flex;align-items:center;gap:10px}
+.session-stepper{display:flex;align-items:center;border:1.5px solid var(--border2);border-radius:var(--radius-sm);overflow:hidden;background:var(--surface)}
+.session-stepper button{width:36px;height:36px;background:none;border:none;cursor:pointer;font-size:18px;color:var(--text2);display:flex;align-items:center;justify-content:center;padding:0}
+.session-stepper .sv{width:44px;text-align:center;font-size:16px;font-weight:700;color:var(--text)}
+.session-stepper .sv span{font-size:11px;font-weight:400;color:var(--text3)}
+.m-edit-save{padding:0 16px;height:36px;background:var(--accent);color:#fff;border:none;border-radius:var(--radius-sm);font-size:13px;font-weight:600;font-family:'Noto Sans KR',sans-serif;cursor:pointer}
+.m-edit-cancel{padding:0 12px;height:36px;background:none;color:var(--text3);border:1px solid var(--border2);border-radius:var(--radius-sm);font-size:13px;font-family:'Noto Sans KR',sans-serif;cursor:pointer}
+.m-note-row{padding:0 14px 12px}
+.m-note-input{width:100%;border:none;border-bottom:1.5px solid var(--border);background:transparent;outline:none;font-size:12px;color:var(--text2);font-family:'Noto Sans KR',sans-serif;padding:4px 2px}
+.m-note-input::placeholder{color:var(--text3)}
+.m-note-input:focus{border-bottom-color:var(--accent2)}
+.empty-state{text-align:center;padding:3rem 0;color:var(--text3);font-size:14px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const firebaseConfig={apiKey:"AIzaSyCp__51beFwytV9c-2jyOogX-sgCozjcSE",authDomain:"pt-schedule-520ed.firebaseapp.com",databaseURL:"https://pt-schedule-520ed-default-rtdb.asia-southeast1.firebasedatabase.app",projectId:"pt-schedule-520ed",storageBucket:"pt-schedule-520ed.firebasestorage.app",messagingSenderId:"428355358765",appId:"1:428355358765:web:3ab9ac2ed26c45410668a4"};
+const ACCESS_PASSWORD="1234"; // ★ 비밀번호 변경 가능
+
+const HOURS=Array.from({length:16},(_,i)=>i+6);
+const DAYS=['월','화','수','목','금','토','일'];
+function getWeekKey(date){const d=new Date(date),day=d.getDay();d.setDate(d.getDate()-day+(day===0?-6:1));return d.toISOString().slice(0,10);}
+function getWeekDates(ws){const s=new Date(ws);return Array.from({length:7},(_,i)=>{const d=new Date(s);d.setDate(s.getDate()+i);return d;});}
+function sDisp(raw){return raw<=0?1:((raw-1)%10)+1}
+function fmtH(h){if(h<12)return'오전<br>'+h+'시';if(h===12)return'오후<br>12시';return'오후<br>'+(h-12)+'시';}
+function fmtHs(h){return h<12?h+'시':h===12?'12시':(h-12)+'시'}
+const today=new Date();
+let S={weekStart:getWeekKey(today),selectedDay:(()=>{const d=today.getDay();return d===0?6:d-1})(),activeTab:'schedule',addingTo:null,newName:'',newStartSession:1,editingMember:null,editSession:1,syncStatus:'ok',loggedIn:false,authError:null,pwInput:'',data:{schedule:{},members:[],counts:{},memberNotes:{}}};
+let db=null,saveTimer=null,memoTimer=null,dbListenerActive=false;
+
+function migrate(data){if(!data)return;if(!data.memberNotes)data.memberNotes={};if(!data.members)data.members=[];if(!data.counts)data.counts={};if(!data.schedule)data.schedule={};Object.values(data.schedule).forEach(week=>{if(typeof week!=='object')return;Object.values(week).forEach(arr=>{if(!Array.isArray(arr))return;arr.forEach(e=>{if(e.rawCount===undefined)e.rawCount=e.sN||1;if(e.memo===undefined)e.memo='';});});});}
+function setSyncDot(){const dot=document.querySelector('.sync-dot');if(dot)dot.className='sync-dot'+(S.syncStatus==='syncing'?' syncing':S.syncStatus==='error'?' error':'');}
+function save(){if(!db)return;S.syncStatus='syncing';setSyncDot();clearTimeout(saveTimer);saveTimer=setTimeout(()=>{db.ref('pt-scheduler').set(S.data).then(()=>{S.syncStatus='ok';setSyncDot();}).catch(()=>{S.syncStatus='error';setSyncDot();});},400);}
+
+function tryLogin(pw){
+  if(pw===ACCESS_PASSWORD){
+    S.loggedIn=true;S.authError=null;sessionStorage.setItem('pt-auth','1');
+    render();
+    if(!dbListenerActive){
+      dbListenerActive=true;
+      db.ref('pt-scheduler').on('value',snap=>{
+        const val=snap.val();if(val){S.data=val;migrate(S.data);}
+        S.syncStatus='ok';setSyncDot();
+        const ae=document.activeElement;
+        if(!ae||!(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA'))render();
+      },()=>{S.syncStatus='error';setSyncDot();});
+    }
+  }else{S.authError='비밀번호가 틀렸어요.';render();}
+}
+function doLogout(){S.loggedIn=false;S.pwInput='';sessionStorage.removeItem('pt-auth');render();}
+
+// 주 내 해당 회원 슬롯을 요일→시간 순으로 재정렬해 번호 재할당
+function reorderWeek(name, wk){
+  const wd = S.data.schedule[wk] || {};
+  // 이 주에 해당 회원이 있는 슬롯 수집
+  const entries = [];
+  Object.keys(wd).forEach(sk => {
+    const idx = wd[sk].findIndex(e => e.name === name);
+    if(idx === -1) return;
+    const [d, h] = sk.split('-').map(Number);
+    entries.push({sk, idx, d, h});
+  });
+  // 요일(d) → 시간(h) 오름차순 정렬
+  entries.sort((a, b) => a.d !== b.d ? a.d - b.d : a.h - b.h);
+  // 이 주 이전까지의 누적 횟수 = 전체 counts - 이번 주 슬롯 수
+  const baseCount = (S.data.counts[name] || 0) - entries.length;
+  // rawCount 재할당
+  entries.forEach((en, i) => {
+    wd[en.sk][en.idx].rawCount = baseCount + i + 1;
+  });
+}
+
+function addToSlot(name,di,h){const k=di+'-'+h,wk=S.weekStart;const wd=S.data.schedule[wk]||(S.data.schedule[wk]={});if((wd[k]||[]).length>0)return;const nr=(S.data.counts[name]||0)+1;S.data.counts[name]=nr;wd[k]=[{name,rawCount:nr,memo:''}];reorderWeek(name,wk);S.addingTo=null;save();render();}
+function removeFromSlot(name,di,h){const k=di+'-'+h,wk=S.weekStart;const wd=S.data.schedule[wk]||{};const ex=wd[k]||[];const en=ex.find(e=>e.name===name);if(!en)return;wd[k]=[];S.data.counts[name]=Math.max(0,(S.data.counts[name]||1)-1);reorderWeek(name,wk);save();render();}
+function updateMemo(di,h,val){const k=di+'-'+h,wk=S.weekStart;const wd=S.data.schedule[wk]||{};if(!wd[k]||!wd[k][0])return;wd[k][0].memo=val;clearTimeout(memoTimer);memoTimer=setTimeout(()=>save(),800);}
+function updateMemberNote(name,val){if(!S.data.memberNotes)S.data.memberNotes={};S.data.memberNotes[name]=val;clearTimeout(memoTimer);memoTimer=setTimeout(()=>save(),800);}
+function addMember(){const n=S.newName.trim();if(!n||S.data.members.includes(n))return;S.data.members.push(n);S.data.counts[n]=S.newStartSession-1;S.newName='';S.newStartSession=1;save();render();}
+function removeMember(n){S.data.members=S.data.members.filter(m=>m!==n);save();render();}
+function saveMemberSession(name,nxt){const diff=(nxt-1)-(S.data.counts[name]||0);const wk=S.weekStart,wd=S.data.schedule[wk]||{};Object.keys(wd).forEach(sk=>{wd[sk]=(wd[sk]||[]).map(e=>{if(e.name===name)return Object.assign({},e,{rawCount:e.rawCount+diff});return e;});});S.data.counts[name]=nxt-1;S.editingMember=null;save();render();}
+
+function render(){
+  if(!S.loggedIn){
+    document.getElementById('app').innerHTML='<div class="login-screen"><div class="login-logo">PT <span>Scheduler</span></div><div class="login-desc">화이팅!</div>'+(S.authError?'<div class="login-error">'+S.authError+'</div>':'')+'<div class="login-row"><input id="pwInput" class="login-pw" type="password" placeholder="비밀번호 입력" autocomplete="current-password"><button class="login-btn" id="loginBtn">입장</button></div></div>';
+    const pw=document.getElementById('pwInput');
+    if(pw){pw.focus();pw.addEventListener('input',e=>S.pwInput=e.target.value);pw.addEventListener('keydown',e=>{if(e.key==='Enter')tryLogin(S.pwInput);});}
+    document.getElementById('loginBtn').addEventListener('click',()=>tryLogin(S.pwInput));
+    return;
+  }
+  const wk=S.weekStart,slots=S.data.schedule[wk]||{};
+  const wd=getWeekDates(wk),ts=today.toDateString();
+  const ml=(wd[0].getMonth()+1)+'월 '+wd[0].getDate()+'일 — '+(wd[6].getMonth()+1)+'월 '+wd[6].getDate()+'일';
+  let h='<div><div class="header"><div class="header-title"><span class="header-title-text">PT <span>Scheduler</span></span><div class="header-right"><span class="sync-dot'+(S.syncStatus==='syncing'?' syncing':S.syncStatus==='error'?' error':'')+'"></span><button class="logout-btn" id="btnLogout">로그아웃</button></div></div><div class="week-nav"><button class="nav-btn" id="btnPW">&#8249;</button><span class="week-label">'+wd[0].getFullYear()+'년 &nbsp;'+ml+'</span><button class="nav-btn" id="btnNW">&#8250;</button></div><div class="tabs"><button class="tab-btn'+(S.activeTab==='schedule'?' active':'')+'" id="btnTS">일별</button><button class="tab-btn'+(S.activeTab==='week'?' active':'')+'" id="btnTW">주간</button><button class="tab-btn'+(S.activeTab==='summary'?' active':'')+'" id="btnTSU">요약</button><button class="tab-btn'+(S.activeTab==='members'?' active':'')+'" id="btnTM">회원</button></div></div>';
+
+  if(S.activeTab==='schedule'){
+    h+='<div class="day-tabs">';
+    DAYS.forEach((d,i)=>{const dt=wd[i],iT=dt.toDateString()===ts,sel=S.selectedDay===i;h+='<button class="day-btn'+(sel?' selected':iT?' today':'')+'" data-di="'+i+'"><div class="day-name">'+d+'</div><div class="day-date">'+dt.getDate()+'</div></button>';});
+    h+='</div><div class="slots-wrap">';
+    HOURS.forEach(hr=>{
+      const sk=S.selectedDay+'-'+hr,entry=(slots[sk]||[])[0]||null,isA=S.addingTo&&S.addingTo.h===hr&&S.addingTo.d===S.selectedDay;
+      h+='<div class="slot-row">';
+      if(entry){
+        var sd=sDisp(entry.rawCount),warn=(sd===9||sd===10);h+='<div class="slot-filled-row"><div class="slot-time">'+fmtH(hr)+'</div><div class="slot-chip"><span class="chip-name">'+entry.name+'</span><span class="chip-badge"'+(warn?' style="background:#ffe4e4;color:#e24b4a;"':'')+'>'+sd+'회'+(warn?' <span style="color:#e24b4a;">!</span>':'')+'</span><button class="chip-rm" data-rn="'+entry.name+'" data-rd="'+S.selectedDay+'" data-rh="'+hr+'">×</button></div><input class="memo-input" placeholder="비고..." value="'+(entry.memo||'').replace(/"/g,'&quot;')+'" data-md="'+S.selectedDay+'" data-mh="'+hr+'"></div>';
+      }else{
+        h+='<div class="slot-empty-row" data-od="'+S.selectedDay+'" data-oh="'+hr+'"><div class="slot-time">'+fmtH(hr)+'</div><div class="slot-empty-hint">+ 회원 추가</div></div>';
+        if(isA){
+          h+='<div class="picker">';
+          if(!S.data.members.length){h+='<span class="empty-msg">회원 탭에서 먼저 회원을 추가해주세요</span>';}
+          else{
+            h+='<div style="width:100%;margin-bottom:6px"><input id="pickerInput" class="picker-search" placeholder="이름 검색..." autocomplete="off"></div><div id="pickerList" style="display:flex;flex-wrap:wrap;gap:6px">';
+            S.data.members.forEach(nm=>{h+='<button class="pick-btn" data-pn="'+nm+'" data-pd="'+S.selectedDay+'" data-ph="'+hr+'"><span style="font-weight:600">'+nm+'</span><span style="font-size:11px;color:var(--text3)">'+sDisp((S.data.counts[nm]||0)+1)+'회차</span></button>';});
+            h+='</div><span id="pickerEmpty" class="empty-msg" style="display:none">일치하는 회원이 없어요</span>';
+          }
+          h+='</div>';
+        }
+      }
+      h+='</div>';
+    });
+    h+='</div>';
+  }
+
+  if(S.activeTab==='week'){
+    h+='<div class="wg-hint">셀을 탭하면 해당 날짜 일별 보기로 이동해요</div><div class="week-view-wrap"><table class="week-grid"><thead><tr><th class="wg-corner"></th>';
+    wd.forEach((dt,i)=>{h+='<th class="wg-day-head'+(dt.toDateString()===ts?' today':'')+'"><div class="wg-dname">'+DAYS[i]+'</div><div class="wg-ddate">'+dt.getDate()+'</div></th>';});
+    h+='</tr></thead><tbody>';
+    HOURS.forEach(hr=>{
+      h+='<tr><td class="wg-time-cell">'+fmtHs(hr)+'</td>';
+      DAYS.forEach((_,i)=>{const entry=(slots[i+'-'+hr]||[])[0]||null;h+='<td class="wg-slot'+(entry?' has-entry':'')+'" data-wd="'+i+'" data-wh="'+hr+'">'+(entry?(function(){var sd=sDisp(entry.rawCount),warn=(sd===9||sd===10);return '<span class="wg-name">'+entry.name+'<span class="sn"'+(warn?' style="color:#e24b4a;opacity:1;font-weight:700;"':'')+'>'+' '+sd+'회</span></span>';})()+(entry.memo?'<span class="wg-memo">'+entry.memo+'</span>':''):'')+'</td>';});
+      h+='</tr>';
+    });
+    h+='</tbody></table></div>';
+  }
+
+  if(S.activeTab==='summary'){
+    const wk=S.weekStart,slots=S.data.schedule[wk]||{};
+    const countMap={};
+    Object.values(slots).forEach(function(arr){
+      (arr||[]).forEach(function(e){
+        if(e&&e.name) countMap[e.name]=(countMap[e.name]||0)+1;
+      });
+    });
+    const members=S.data.members.length?S.data.members:Object.keys(countMap);
+    const totalSessions=Object.values(countMap).reduce(function(a,b){return a+b;},0);
+    var sh='';
+    sh+='<div class="members-wrap">';
+    sh+='<div style="background:var(--accent);color:#fff;border-radius:12px;padding:18px 20px;margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;">';
+    sh+='<div>';
+    sh+='<div style="font-size:12px;opacity:.7;margin-bottom:4px;">이번 주 총 수업 시간</div>';
+    sh+='<div style="font-size:32px;font-weight:700;">'+totalSessions+'<span style="font-size:16px;font-weight:500;margin-left:4px;">시간</span></div>';
+    sh+='</div>';
+    sh+='<div style="font-size:13px;opacity:.6;">총 '+totalSessions+'회</div>';
+    sh+='</div>';
+    if(!members.length){
+      sh+='<div class="empty-state">이번 주 스케쥴이 없어요</div>';
+    }else{
+      var sorted=members.slice().sort(function(a,b){return (countMap[b]||0)-(countMap[a]||0);});
+      sh+='<div class="member-list">';
+      sorted.forEach(function(nm){
+        var cnt=countMap[nm]||0;
+        sh+='<div class="member-card"><div class="member-card-main">';
+        sh+='<div><div class="m-name">'+nm+'</div>';
+        sh+='<div class="m-sub">'+(cnt>0?'이번 주 '+cnt+'회 완료':'이번 주 스케쥴 없음')+'</div></div>';
+        sh+='<div style="display:flex;align-items:center;gap:8px;">';
+        if(cnt>0){
+          sh+='<span style="font-size:15px;font-weight:700;color:var(--accent2);background:#e8edff;padding:4px 14px;border-radius:20px;">'+cnt+'회</span>';
+        }else{
+          sh+='<span style="font-size:12px;color:var(--text3);padding:4px 10px;">-</span>';
+        }
+        sh+='</div></div></div>';
+      });
+      sh+='</div>';
+    }
+    sh+='</div>';
+    h+=sh;
+  }
+
+  if(S.activeTab==='members'){
+    h+='<div class="members-wrap"><div class="add-form"><div class="add-form-title">새 회원 추가</div><div class="form-row"><div class="field"><label>이름</label><input type="text" id="newMI" placeholder="이름 입력" value="'+S.newName+'"/></div><div class="field-narrow"><label>시작 회차</label><div class="stepper"><button id="btnSsDn">−</button><span>'+S.newStartSession+'<span style="font-size:10px;color:var(--text3)">회</span></span><button id="btnSsUp">+</button></div></div><button class="add-confirm-btn" id="btnAM">추가</button></div></div>';
+    if(!S.data.members.length){h+='<div class="empty-state">등록된 회원이 없습니다<br>위에서 회원을 추가해보세요</div>';}
+    else{
+      h+='<div class="member-list">';
+      S.data.members.forEach(nm=>{
+        const count=S.data.counts[nm]||0,isEditing=S.editingMember===nm,note=(S.data.memberNotes&&S.data.memberNotes[nm])||'';
+        h+='<div class="member-card"><div class="member-card-main"><div><div class="m-name">'+nm+'</div><div class="m-sub">'+(count===0?'세션 기록 없음':'누적 '+count+'회 완료')+'</div></div><div class="m-actions"><button class="m-badge-btn" data-en="'+nm+'">다음 '+sDisp(count+1)+'회차 ✎</button><button class="m-rm-btn" data-rm="'+nm+'">×</button></div></div><div class="m-note-row"><input class="m-note-input" placeholder="회원 메모..." data-nn="'+nm+'" value="'+note.replace(/"/g,'&quot;')+'"></div>';
+        if(isEditing){h+='<div class="m-edit-panel"><div class="m-edit-label">다음 세션 회차를 설정해주세요</div><div class="m-edit-row"><div class="session-stepper"><button id="btnEDn">−</button><div class="sv">'+S.editSession+'<span>회차</span></div><button id="btnEUp">+</button></div><button class="m-edit-save" id="btnESave">저장</button><button class="m-edit-cancel" id="btnECancel">취소</button></div></div>';}
+        h+='</div>';
+      });
+      h+='</div>';
+    }
+    h+='</div>';
+  }
+  h+='</div>';
+  document.getElementById('app').innerHTML=h;
+
+  const on=(id,fn)=>{const el=document.getElementById(id);if(el)el.addEventListener('click',fn);};
+  on('btnLogout',doLogout);
+  on('btnPW',()=>{const d=new Date(S.weekStart);d.setDate(d.getDate()-7);S.weekStart=getWeekKey(d);S.addingTo=null;render();});
+  on('btnNW',()=>{const d=new Date(S.weekStart);d.setDate(d.getDate()+7);S.weekStart=getWeekKey(d);S.addingTo=null;render();});
+  on('btnTS',()=>{S.activeTab='schedule';S.addingTo=null;render();});
+  on('btnTW',()=>{S.activeTab='week';S.addingTo=null;render();});
+  on('btnTSU',()=>{S.activeTab='summary';S.addingTo=null;render();});
+  on('btnTM',()=>{S.activeTab='members';render();});
+  on('btnAM',addMember);
+  on('btnSsDn',()=>{S.newStartSession=Math.max(1,S.newStartSession-1);render();});
+  on('btnSsUp',()=>{S.newStartSession=Math.min(10,S.newStartSession+1);render();});
+  on('btnEDn',()=>{S.editSession=S.editSession<=1?10:S.editSession-1;render();});
+  on('btnEUp',()=>{S.editSession=S.editSession>=10?1:S.editSession+1;render();});
+  on('btnESave',()=>saveMemberSession(S.editingMember,S.editSession));
+  on('btnECancel',()=>{S.editingMember=null;render();});
+  document.querySelectorAll('.day-btn').forEach(b=>b.addEventListener('click',()=>{S.selectedDay=parseInt(b.dataset.di);S.addingTo=null;render();}));
+  document.querySelectorAll('.slot-empty-row').forEach(b=>b.addEventListener('click',()=>{const d=parseInt(b.dataset.od),h=parseInt(b.dataset.oh);S.addingTo=(S.addingTo&&S.addingTo.d===d&&S.addingTo.h===h)?null:{d,h};render();}));
+  document.querySelectorAll('.pick-btn').forEach(b=>b.addEventListener('click',()=>addToSlot(b.dataset.pn,parseInt(b.dataset.pd),parseInt(b.dataset.ph))));
+  document.querySelectorAll('.chip-rm').forEach(b=>b.addEventListener('click',()=>removeFromSlot(b.dataset.rn,parseInt(b.dataset.rd),parseInt(b.dataset.rh))));
+  document.querySelectorAll('.wg-slot').forEach(b=>b.addEventListener('click',()=>{S.selectedDay=parseInt(b.dataset.wd);S.activeTab='schedule';S.addingTo=null;render();window.scrollTo({top:0,behavior:'smooth'});}));
+  document.querySelectorAll('.m-badge-btn').forEach(b=>b.addEventListener('click',()=>{const nm=b.dataset.en;S.editingMember=(S.editingMember===nm)?null:nm;if(S.editingMember)S.editSession=sDisp((S.data.counts[nm]||0)+1);render();}));
+  document.querySelectorAll('.m-rm-btn').forEach(b=>b.addEventListener('click',()=>removeMember(b.dataset.rm)));
+  document.querySelectorAll('.memo-input').forEach(inp=>inp.addEventListener('input',e=>updateMemo(parseInt(inp.dataset.md),parseInt(inp.dataset.mh),e.target.value)));
+  document.querySelectorAll('.m-note-input').forEach(inp=>inp.addEventListener('input',e=>updateMemberNote(inp.dataset.nn,e.target.value)));
+  const nI=document.getElementById('newMI');
+  if(nI){nI.addEventListener('input',e=>S.newName=e.target.value);nI.addEventListener('keydown',e=>{if(e.key==='Enter')addMember();});}
+  const pI=document.getElementById('pickerInput');
+  if(pI){
+    pI.focus();let composing=false;
+    function fp(){const v=pI.value;let any=false;document.querySelectorAll('#pickerList .pick-btn').forEach(b=>{const show=b.dataset.pn.includes(v);b.style.display=show?'':'none';if(show)any=true;});const em=document.getElementById('pickerEmpty');if(em)em.style.display=(v&&!any)?'':'none';}
+    pI.addEventListener('compositionstart',()=>composing=true);
+    pI.addEventListener('compositionend',()=>{composing=false;fp();});
+    pI.addEventListener('input',()=>{if(!composing)fp();});
+    pI.addEventListener('keydown',e=>{if(e.key==='Escape'){S.addingTo=null;render();}});
+  }
+}
+
+firebase.initializeApp(firebaseConfig);
+db=firebase.database();
+if(sessionStorage.getItem('pt-auth')==='1'){tryLogin(ACCESS_PASSWORD);}else{render();}
+</script>
+</body>
+</html>
